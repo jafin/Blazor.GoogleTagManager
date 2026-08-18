@@ -87,6 +87,45 @@ then in your script you will see following
 <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-XXXXXXX&gtm_auth=example-auth-token&gtm_preview=env-3"></script>
 ```
 Use `Attributes` for HTML attributes on the `<script>` tag and `QueryParameters` for values that must be appended to the GTM request URL.
+### Initial dataLayer
+Some Google Tag Manager settings are only read while the container boots, so they must already be in the `dataLayer` before `gtm.js` is requested. `InitialDataLayer` is pushed as a single object right before the script tag is appended, which is where GTM expects it.
+
+The most common case is restricting which tags, triggers and variables the container may run via [gtm.blocklist / gtm.allowlist](https://developers.google.com/tag-platform/tag-manager/web/restrict):
+```CSharp
+builder.Services.AddGoogleTagManager(options =>
+{
+      options.GtmId = "GTM-XXXXXXX";
+      options.InitialDataLayer = new Dictionary<string, object?>
+      {
+            { "gtm.blocklist", new[] { "lcl", "cl" } }
+      };
+});
+```
+which is equivalent to writing the following by hand before the container snippet
+```JavaScript
+window.dataLayer = window.dataLayer || [];
+window.dataLayer.push({ 'gtm.blocklist': ['lcl', 'cl'] });
+```
+Values are serialized as regular JSON, so nested arrays and objects work as expected. Anything already present on `window.dataLayer` is preserved, so this composes with values you seed from `index.html` or `App.razor`.
+
+**⚠️NB!** Use `InitialDataLayer` only for values GTM reads at container start-up. Regular events belong in `PushAsync`/`PushEventAsync`.
+### Consent Defaults
+`ConsentDefaults` sets the [default consent state](https://developers.google.com/tag-platform/security/guides/consent) before the container loads. It is emitted as `gtag('consent', 'default', ...)`, ahead of `InitialDataLayer` and the `gtm.js` event:
+```CSharp
+builder.Services.AddGoogleTagManager(options =>
+{
+      options.GtmId = "GTM-XXXXXXX";
+      options.ConsentDefaults = new Dictionary<string, object?>
+      {
+            { "ad_storage", "denied" },
+            { "analytics_storage", "denied" },
+            { "wait_for_update", 500 }
+      };
+});
+```
+Consent updates after the user makes a choice are not part of this option — push those yourself once the container is running.
+
+**⚠️NB!** Only one `gtag('consent', 'default', ...)` call is emitted. Region-specific defaults, which need several calls, still require your own bootstrap script via `ImportJsAutomatically = false`.
 ### Debug to console
 You can enable debugging to the browser console. This helps to see whatever the library is initialized properly.
 

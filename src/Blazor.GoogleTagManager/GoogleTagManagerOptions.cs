@@ -38,6 +38,32 @@ public class GoogleTagManagerOptions
     public Dictionary<string, string> QueryParameters { get; set; } = new();
 
     /// <summary>
+    /// Gets or sets values pushed to the data-layer before the Google Tag Manager container script is loaded.
+    /// Use this for container configuration that GTM only reads while the container starts up, such as
+    /// <see href="https://developers.google.com/tag-platform/tag-manager/web/restrict">gtm.blocklist / gtm.allowlist</see>.
+    /// The default value is an empty dictionary.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// options.InitialDataLayer["gtm.blocklist"] = new[] { "lcl", "cl" };
+    /// </code>
+    /// </example>
+    public Dictionary<string, object?> InitialDataLayer { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets the default <see href="https://developers.google.com/tag-platform/security/guides/consent">consent state</see>.
+    /// It is emitted as <c>gtag('consent', 'default', ...)</c> before the Google Tag Manager container script is loaded.
+    /// The default value is an empty dictionary, which leaves the consent state untouched.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// options.ConsentDefaults["ad_storage"] = "denied";
+    /// options.ConsentDefaults["analytics_storage"] = "denied";
+    /// </code>
+    /// </example>
+    public Dictionary<string, object?> ConsentDefaults { get; set; } = new();
+
+    /// <summary>
     /// Gets or sets the name of the event pushed when a page-view is tracked.
     /// The default value is <c>"virtualPageView"</c>.
     /// </summary>

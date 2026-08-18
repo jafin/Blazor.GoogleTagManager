@@ -2,6 +2,8 @@ type QueryParameterValue = string | null | undefined;
 type QueryParameters = Record<string, QueryParameterValue>;
 type ScriptAttributes = Record<string, string>;
 type EventData = Record<string, unknown>;
+type DataLayerValues = Record<string, unknown>;
+type ConsentSettings = Record<string, unknown>;
 
 type InitializationOptionsInput = {
     url?: string;
@@ -14,6 +16,10 @@ type InitializationOptionsInput = {
     DebugToConsole?: boolean;
     queryParameters?: QueryParameters;
     QueryParameters?: QueryParameters;
+    initialDataLayer?: DataLayerValues;
+    InitialDataLayer?: DataLayerValues;
+    consentDefaults?: ConsentSettings;
+    ConsentDefaults?: ConsentSettings;
 }
 
 type NormalizedInitializationOptions = {
@@ -22,6 +28,8 @@ type NormalizedInitializationOptions = {
     attributes: ScriptAttributes;
     debugToConsole: boolean;
     queryParameters: QueryParameters;
+    initialDataLayer: DataLayerValues;
+    consentDefaults: ConsentSettings;
 };
 
 declare global {
@@ -29,6 +37,17 @@ declare global {
         dataLayer?: EventData[];
         isGTM?: boolean;
     }
+}
+
+// Mirrors Google's documented gtag() shim. The consent API reads the array-like `arguments`
+// object that gtag() pushes, so it is forwarded as-is instead of as a plain array or object.
+const gtag = function () {
+    window.dataLayer?.push(arguments as unknown as EventData);
+} as (...args: unknown[]) => void;
+
+function hasEntries(values: Record<string, unknown> | null | undefined): boolean
+{
+    return !!values && Object.keys(values).length > 0;
 }
 
 export function buildScriptUrl(
@@ -52,7 +71,9 @@ function normalizeInitializationOptions(
     GTMID?: string,
     attributes?: ScriptAttributes,
     debugToConsole = false,
-    queryParameters: QueryParameters = {}): NormalizedInitializationOptions
+    queryParameters: QueryParameters = {},
+    initialDataLayer: DataLayerValues = {},
+    consentDefaults: ConsentSettings = {}): NormalizedInitializationOptions
 {
     if (typeof urlOrOptions === "object" && urlOrOptions !== null) {
         return {
@@ -60,7 +81,9 @@ function normalizeInitializationOptions(
             GTMID: urlOrOptions.gtmId ?? urlOrOptions.GtmId,
             attributes: urlOrOptions.attributes ?? urlOrOptions.Attributes ?? {},
             debugToConsole: urlOrOptions.debugToConsole ?? urlOrOptions.DebugToConsole ?? false,
-            queryParameters: urlOrOptions.queryParameters ?? urlOrOptions.QueryParameters ?? {}
+            queryParameters: urlOrOptions.queryParameters ?? urlOrOptions.QueryParameters ?? {},
+            initialDataLayer: urlOrOptions.initialDataLayer ?? urlOrOptions.InitialDataLayer ?? {},
+            consentDefaults: urlOrOptions.consentDefaults ?? urlOrOptions.ConsentDefaults ?? {}
         };
     }
 
@@ -69,7 +92,9 @@ function normalizeInitializationOptions(
         GTMID,
         attributes: attributes ?? {},
         debugToConsole,
-        queryParameters: queryParameters ?? {}
+        queryParameters: queryParameters ?? {},
+        initialDataLayer: initialDataLayer ?? {},
+        consentDefaults: consentDefaults ?? {}
     };
 }
 
@@ -79,22 +104,48 @@ export function initialize(
     GTMID: string,
     attributes?: ScriptAttributes,
     debugToConsole?: boolean,
-    queryParameters?: QueryParameters): void;
+    queryParameters?: QueryParameters,
+    initialDataLayer?: DataLayerValues,
+    consentDefaults?: ConsentSettings): void;
 export function initialize(
     urlOrOptions: string | InitializationOptionsInput,
     GTMID?: string,
     attributes?: ScriptAttributes,
     debugToConsole = false,
-    queryParameters: QueryParameters = {})
+    queryParameters: QueryParameters = {},
+    initialDataLayer: DataLayerValues = {},
+    consentDefaults: ConsentSettings = {})
 {
     const initializationOptions = normalizeInitializationOptions(
         urlOrOptions,
         GTMID,
         attributes,
         debugToConsole,
-        queryParameters);
+        queryParameters,
+        initialDataLayer,
+        consentDefaults);
 
     window.dataLayer = window.dataLayer || [];
+
+    // Consent state and container configuration such as 'gtm.blocklist' are only honoured
+    // when they are already in the dataLayer by the time gtm.js runs, so both are pushed
+    // before the gtm.start event and before the script element is appended.
+    if (hasEntries(initializationOptions.consentDefaults)) {
+        gtag("consent", "default", { ...initializationOptions.consentDefaults });
+
+        if (initializationOptions.debugToConsole) {
+            console.log(`[GTM]: Consent defaults = ${JSON.stringify(initializationOptions.consentDefaults)}`);
+        }
+    }
+
+    if (hasEntries(initializationOptions.initialDataLayer)) {
+        window.dataLayer.push({ ...initializationOptions.initialDataLayer });
+
+        if (initializationOptions.debugToConsole) {
+            console.log(`[GTM]: Initial dataLayer = ${JSON.stringify(initializationOptions.initialDataLayer)}`);
+        }
+    }
+
     window.dataLayer.push({
         "gtm.start": Date.now(),
         event: "gtm.js"

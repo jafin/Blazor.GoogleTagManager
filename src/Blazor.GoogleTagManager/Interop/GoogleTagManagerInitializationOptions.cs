@@ -28,6 +28,16 @@ public class GoogleTagManagerInitializationOptions
     public Dictionary<string, string> QueryParameters { get; set; } = new();
 
     /// <summary>
+    /// Gets or sets values pushed to the data-layer before the GTM container script is loaded.
+    /// </summary>
+    public Dictionary<string, object?> InitialDataLayer { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets the default consent state emitted before the GTM container script is loaded.
+    /// </summary>
+    public Dictionary<string, object?> ConsentDefaults { get; set; } = new();
+
+    /// <summary>
     /// Gets or sets a value indicating whether to write debug logs to the browser console.
     /// </summary>
     public bool DebugToConsole { get; set; }

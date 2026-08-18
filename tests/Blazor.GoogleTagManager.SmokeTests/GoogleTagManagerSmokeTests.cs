@@ -39,6 +39,20 @@ public sealed class GoogleTagManagerSmokeTests : IAsyncLifetime
         Assert.Contains("pageview", events);
         Assert.Equal($"{_baseUrl}/gtm.js?id=GTM-SMOKE", gtmScriptUrl);
 
+        await page.WaitForFunctionAsync("() => Array.isArray(window.__smokeDataLayerAtLoad)");
+
+        // Snapshot taken inside the container script, so it can only contain values that were
+        // already in the data-layer by the time GTM would have read its configuration.
+        var preContainerEntries = await page.EvaluateAsync<string[]>("() => window.__smokeDataLayerAtLoad");
+        var consentPush = await page.EvaluateAsync<string[]>("() => Array.from(window.dataLayer.find(item => item[0] === 'consent')).map(value => JSON.stringify(value))");
+        var blocklist = await page.EvaluateAsync<string[]>("() => window.dataLayer.find(item => item['gtm.blocklist'])['gtm.blocklist']");
+
+        Assert.Equal("consent", preContainerEntries[0]);
+        Assert.Equal("blocklist", preContainerEntries[1]);
+        Assert.Equal("gtm.js", preContainerEntries[2]);
+        Assert.Equal(["\"consent\"", "\"default\"", "{\"ad_storage\":\"denied\"}"], consentPush);
+        Assert.Equal(["lcl", "cl"], blocklist);
+
         await page.ClickAsync("#push-event");
         await page.WaitForFunctionAsync("() => window.dataLayer.some(item => item.event === 'smoke_click')");
 

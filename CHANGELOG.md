@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- `InitialDataLayer` property to `GoogleTagManagerOptions`, pushed to the data-layer before the GTM container script is loaded. This covers container settings that GTM only reads at start-up, such as `gtm.blocklist` and `gtm.allowlist`.
+- `ConsentDefaults` property to `GoogleTagManagerOptions`, emitted as `gtag('consent', 'default', ...)` before the GTM container script is loaded.
+- `initialDataLayer` and `consentDefaults` parameters to the JavaScript `initialize` function. They are appended after `queryParameters`, so existing manual `initialize` implementations keep working.
 
 
 ## [4.0.0] - 2026-08-11

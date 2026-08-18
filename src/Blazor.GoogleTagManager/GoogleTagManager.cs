@@ -69,6 +69,8 @@ public class GoogleTagManager : IGoogleTagManager
             GtmId = _gtmOptions.GtmId,
             Attributes = _gtmOptions.Attributes,
             QueryParameters = _gtmOptions.QueryParameters,
+            InitialDataLayer = _gtmOptions.InitialDataLayer,
+            ConsentDefaults = _gtmOptions.ConsentDefaults,
             DebugToConsole = _gtmOptions.DebugToConsole
         });
 
