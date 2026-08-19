@@ -36,6 +36,9 @@ jobs:
       - name: Build
         run: dotnet build src/Blazor.GoogleTagManager.slnx -c Release --no-restore
 
+      - name: Run unit tests
+        run: dotnet test tests/Blazor.GoogleTagManager.UnitTests/Blazor.GoogleTagManager.UnitTests.csproj -c Release
+
       - name: Build smoke tests
         run: dotnet build tests/Blazor.GoogleTagManager.SmokeTests/Blazor.GoogleTagManager.SmokeTests.csproj -c Release
 
