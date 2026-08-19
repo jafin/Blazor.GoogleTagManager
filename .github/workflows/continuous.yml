@@ -36,6 +36,11 @@ jobs:
       - name: Build
         run: dotnet build src/Blazor.GoogleTagManager.slnx -c Release --no-restore
 
+      # The build above regenerates the bundle from assets/*.ts, so a difference here means the
+      # committed copy was not rebuilt after a source change.
+      - name: Verify generated JS bundle is committed
+        run: git diff --exit-code src/Blazor.GoogleTagManager/wwwroot/GoogleTagManager.js
+
       - name: Build smoke tests
         run: dotnet build tests/Blazor.GoogleTagManager.SmokeTests/Blazor.GoogleTagManager.SmokeTests.csproj -c Release
 

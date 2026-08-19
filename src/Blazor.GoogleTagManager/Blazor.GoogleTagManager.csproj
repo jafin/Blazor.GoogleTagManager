@@ -60,6 +60,15 @@
 	</ItemGroup>
 
 	<PropertyGroup>
+	  <!-- Restricted to the outer build on purpose. wwwroot/** is globbed during project evaluation,
+	       so a bundle written by a target cannot reach the static web asset manifest of the same
+	       build. Running here means the file is on disk before each inner build is evaluated, which
+	       is the only ordering that works.
+
+	       A single-target-framework build (dotnet build -f, or a ProjectReference from a
+	       single-TFM project such as the test projects) therefore ships whatever bundle is
+	       committed. Run a full 'dotnet build src/Blazor.GoogleTagManager.slnx' after changing
+	       assets/*.ts; CI verifies that the committed bundle matches its sources. -->
 	  <RunBunTargets Condition="'$(DesignTimeBuild)' != 'true' AND ('$(TargetFrameworks)' == '' OR '$(TargetFramework)' == '')">true</RunBunTargets>
 	</PropertyGroup>
 
@@ -67,6 +76,10 @@
 	           AssemblyFile="$(NuGetPackageRoot)scarlet.bun.msbuild\1.0.0-preview.3\tools\netstandard2.0\Scarlet.Bun.MSBuild.dll"
 	           Condition="Exists('$(NuGetPackageRoot)scarlet.bun.msbuild\1.0.0-preview.3\tools\netstandard2.0\Scarlet.Bun.MSBuild.dll')" />
 
+	<!-- No Inputs/Outputs here on purpose. MSBuild incrementality compares timestamps, and a fresh
+	     clone stamps every file at checkout time, so the bundle would never look out of date on CI
+	     and the committed copy would never be re-verified. Rebuilding unconditionally is cheap and
+	     is what makes the CI 'git diff' check meaningful. -->
 	<Target Name="BunBuild"
 	        BeforeTargets="DispatchToInnerBuilds;PreBuildEvent"
 	        Condition="'$(RunBunTargets)' == 'true'">

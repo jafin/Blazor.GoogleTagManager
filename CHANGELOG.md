@@ -5,7 +5,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-
+### Fixed
+- CI now fails when the committed `wwwroot/GoogleTagManager.js` was not rebuilt from the current `assets/*.ts`. Static web assets are collected at project evaluation time, so only the outer multi-targeting build can regenerate the bundle; `dotnet build -f <tfm>` and `ProjectReference` builds ship the committed copy as-is.
 
 ## [4.0.0] - 2026-08-11
 ### Added
