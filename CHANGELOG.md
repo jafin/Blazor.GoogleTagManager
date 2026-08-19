@@ -6,13 +6,15 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 ### Added
+- `DataLayerName` property to `GoogleTagManagerOptions`, which renames the data-layer object. Every write targets the renamed array, and the container script URL gains an `l` query parameter. Names that are not valid JavaScript identifiers are rejected with an `ArgumentException`.
 - `InitialDataLayer` property to `GoogleTagManagerOptions`, pushed to the data-layer before the GTM container script is loaded. This covers container settings that GTM only reads at start-up, such as `gtm.blocklist` and `gtm.allowlist`.
 - `ConsentDefaults` property to `GoogleTagManagerOptions`, emitted as `gtag('consent', 'default', ...)` before the GTM container script is loaded.
 - `UpdateConsentAsync` to `IGoogleTagManager` and `IGoogleTagManagerInterop`, emitted as `gtag('consent', 'update', ...)` for consent changes made after the container is running. `PushAsync` cannot be used for this, because the consent API only reads the array-like `arguments` entry that `gtag()` pushes. Adding the members is a breaking change for anyone implementing these interfaces themselves.
 - `updateConsent` function to the JavaScript module. Setups using `ImportJsAutomatically = false` have to provide their own global `updateConsent(consentSettings, debugToConsole)` before calling `UpdateConsentAsync`.
-- `initialDataLayer` and `consentDefaults` parameters to the JavaScript `initialize` function. They are appended after `queryParameters`, so existing manual `initialize` implementations keep running. They do not receive the new values though, because arguments are passed positionally and a five-parameter function ignores the extra two, which makes `InitialDataLayer` and `ConsentDefaults` silently do nothing until the implementation is widened. The README now documents the full set of globals `ImportJsAutomatically = false` expects.
+- `initialDataLayer`, `consentDefaults` and `dataLayerName` values on the JavaScript `initialize` options object.
 
 ### Changed
+- **BREAKING**: the JavaScript `initialize` function now takes a single options object. The positional form `initialize(url, gtmId, attributes, debugToConsole, queryParameters)` has been removed. This only affects users of `ImportJsAutomatically = false` who hand-write a global `initialize` — there is no compile-time error, the call simply arrives with different arguments. See the README for the new contract.
 - The data-layer can now contain array-like `arguments` entries, pushed by the consent calls. They have no `event` property, so consumer code that reads `item.event` for every data-layer entry without a null check, for example `dataLayer.filter(item => item.event.startsWith('gtm'))`, has to be adjusted. This shape mirrors Google's own `gtag()` shim and is the only one the consent API accepts.
 
 

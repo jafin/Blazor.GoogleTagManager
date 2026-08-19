@@ -5,6 +5,8 @@ type EventData = Record<string, unknown>;
 type DataLayerValues = Record<string, unknown>;
 type ConsentSettings = Record<string, unknown>;
 
+const defaultDataLayerName = "dataLayer";
+
 type InitializationOptionsInput = {
     url?: string;
     Url?: string;
@@ -20,6 +22,8 @@ type InitializationOptionsInput = {
     InitialDataLayer?: DataLayerValues;
     consentDefaults?: ConsentSettings;
     ConsentDefaults?: ConsentSettings;
+    dataLayerName?: string;
+    DataLayerName?: string;
 }
 
 type NormalizedInitializationOptions = {
@@ -30,19 +34,39 @@ type NormalizedInitializationOptions = {
     queryParameters: QueryParameters;
     initialDataLayer: DataLayerValues;
     consentDefaults: ConsentSettings;
+    dataLayerName: string;
 };
 
 declare global {
     interface Window {
-        dataLayer?: EventData[];
         isGTM?: boolean;
     }
+}
+
+// The data-layer name configured by initialize(). Every write goes through getDataLayer(),
+// so push calls made after initialization target the renamed object as well.
+let dataLayerName = defaultDataLayerName;
+
+function getDataLayer(): EventData[]
+{
+    // The name is only known at runtime, so the window is indexed rather than accessed
+    // through a declared property.
+    const host = window as unknown as Record<string, EventData[] | undefined>;
+    const dataLayer = host[dataLayerName] ??= [];
+
+    // A configured name can collide with a built-in Window member such as `name` or `status`,
+    // which ??= would preserve, leaving an opaque "push is not a function" further down.
+    if (!Array.isArray(dataLayer)) {
+        throw new Error(`[GTM]: window.${dataLayerName} already exists and is not an array.`);
+    }
+
+    return dataLayer;
 }
 
 // Mirrors Google's documented gtag() shim. The consent API reads the array-like `arguments`
 // object that gtag() pushes, so it is forwarded as-is instead of as a plain array or object.
 const gtag = function () {
-    window.dataLayer?.push(arguments as unknown as EventData);
+    getDataLayer().push(arguments as unknown as EventData);
 } as (...args: unknown[]) => void;
 
 function hasEntries(values: Record<string, unknown> | null | undefined): boolean
@@ -54,81 +78,48 @@ export function buildScriptUrl(
     url: string,
     GTMID: string,
     queryParameters: QueryParameters = {},
-    dataLayerName = "dataLayer")
+    dataLayerName = defaultDataLayerName)
 {
     const additionalParameters = Object.entries(queryParameters ?? {})
         .filter(([key, value]) => key && value)
         .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
         .join("&");
-    const dataLayerParameter = dataLayerName !== "dataLayer" ? `&l=${dataLayerName}` : "";
+    const dataLayerParameter = dataLayerName !== defaultDataLayerName ? `&l=${encodeURIComponent(dataLayerName)}` : "";
     const queryString = additionalParameters ? `&${additionalParameters}` : "";
 
     return `${url}/gtm.js?id=${GTMID}${dataLayerParameter}${queryString}`;
 }
 
-function normalizeInitializationOptions(
-    urlOrOptions: string | InitializationOptionsInput,
-    GTMID?: string,
-    attributes?: ScriptAttributes,
-    debugToConsole = false,
-    queryParameters: QueryParameters = {},
-    initialDataLayer: DataLayerValues = {},
-    consentDefaults: ConsentSettings = {}): NormalizedInitializationOptions
+function normalizeInitializationOptions(options: InitializationOptionsInput): NormalizedInitializationOptions
 {
-    if (typeof urlOrOptions === "object" && urlOrOptions !== null) {
-        return {
-            url: urlOrOptions.url ?? urlOrOptions.Url,
-            GTMID: urlOrOptions.gtmId ?? urlOrOptions.GtmId,
-            attributes: urlOrOptions.attributes ?? urlOrOptions.Attributes ?? {},
-            debugToConsole: urlOrOptions.debugToConsole ?? urlOrOptions.DebugToConsole ?? false,
-            queryParameters: urlOrOptions.queryParameters ?? urlOrOptions.QueryParameters ?? {},
-            initialDataLayer: urlOrOptions.initialDataLayer ?? urlOrOptions.InitialDataLayer ?? {},
-            consentDefaults: urlOrOptions.consentDefaults ?? urlOrOptions.ConsentDefaults ?? {}
-        };
-    }
-
     return {
-        url: urlOrOptions,
-        GTMID,
-        attributes: attributes ?? {},
-        debugToConsole,
-        queryParameters: queryParameters ?? {},
-        initialDataLayer: initialDataLayer ?? {},
-        consentDefaults: consentDefaults ?? {}
+        url: options.url ?? options.Url,
+        GTMID: options.gtmId ?? options.GtmId,
+        attributes: options.attributes ?? options.Attributes ?? {},
+        debugToConsole: options.debugToConsole ?? options.DebugToConsole ?? false,
+        queryParameters: options.queryParameters ?? options.QueryParameters ?? {},
+        initialDataLayer: options.initialDataLayer ?? options.InitialDataLayer ?? {},
+        consentDefaults: options.consentDefaults ?? options.ConsentDefaults ?? {},
+        dataLayerName: options.dataLayerName || options.DataLayerName || defaultDataLayerName
     };
 }
 
-export function initialize(options: InitializationOptionsInput): void;
-export function initialize(
-    url: string,
-    GTMID: string,
-    attributes?: ScriptAttributes,
-    debugToConsole?: boolean,
-    queryParameters?: QueryParameters,
-    initialDataLayer?: DataLayerValues,
-    consentDefaults?: ConsentSettings): void;
-export function initialize(
-    urlOrOptions: string | InitializationOptionsInput,
-    GTMID?: string,
-    attributes?: ScriptAttributes,
-    debugToConsole = false,
-    queryParameters: QueryParameters = {},
-    initialDataLayer: DataLayerValues = {},
-    consentDefaults: ConsentSettings = {})
+export function initialize(options: InitializationOptionsInput)
 {
-    const initializationOptions = normalizeInitializationOptions(
-        urlOrOptions,
-        GTMID,
-        attributes,
-        debugToConsole,
-        queryParameters,
-        initialDataLayer,
-        consentDefaults);
+    const initializationOptions = normalizeInitializationOptions(options);
 
-    window.dataLayer = window.dataLayer || [];
+    // Assigned before the first push so the consent defaults and the initial values land in
+    // the configured data-layer rather than the default one.
+    dataLayerName = initializationOptions.dataLayerName;
+
+    const dataLayer = getDataLayer();
+
+    if (initializationOptions.debugToConsole && dataLayerName !== defaultDataLayerName) {
+        console.log(`[GTM]: Data-layer name = ${dataLayerName}`);
+    }
 
     // Consent state and container configuration such as 'gtm.blocklist' are only honoured
-    // when they are already in the dataLayer by the time gtm.js runs, so both are pushed
+    // when they are already in the data-layer by the time gtm.js runs, so both are pushed
     // before the gtm.start event and before the script element is appended.
     if (hasEntries(initializationOptions.consentDefaults)) {
         gtag("consent", "default", { ...initializationOptions.consentDefaults });
@@ -139,14 +130,14 @@ export function initialize(
     }
 
     if (hasEntries(initializationOptions.initialDataLayer)) {
-        window.dataLayer.push({ ...initializationOptions.initialDataLayer });
+        dataLayer.push({ ...initializationOptions.initialDataLayer });
 
         if (initializationOptions.debugToConsole) {
             console.log(`[GTM]: Initial dataLayer = ${JSON.stringify(initializationOptions.initialDataLayer)}`);
         }
     }
 
-    window.dataLayer.push({
+    dataLayer.push({
         "gtm.start": Date.now(),
         event: "gtm.js"
     });
@@ -157,14 +148,15 @@ export function initialize(
     script.src = buildScriptUrl(
         initializationOptions.url as string,
         initializationOptions.GTMID as string,
-        initializationOptions.queryParameters);
+        initializationOptions.queryParameters,
+        initializationOptions.dataLayerName);
 
     for (const [key, value] of Object.entries(initializationOptions.attributes)) {
         script.setAttribute(key, value);
     }
 
     head.appendChild(script, head);
-    window.dataLayer.push({ event: "pageview" });
+    dataLayer.push({ event: "pageview" });
     window.isGTM = true;
 
     if (initializationOptions.debugToConsole) {
@@ -174,8 +166,8 @@ export function initialize(
 
 export function updateConsent(consentSettings: ConsentSettings, debugToConsole = false)
 {
-    window.dataLayer = window.dataLayer || [];
-
+    // gtag() resolves the configured data-layer through getDataLayer(), which creates the array
+    // when it does not exist yet, so the renamed object is targeted here as well.
     // Uses the same array-like `arguments` shape as the consent defaults. A plain object pushed
     // through push()/pushEvent() is silently ignored by the consent API.
     gtag("consent", "update", { ...consentSettings });
@@ -187,7 +179,7 @@ export function updateConsent(consentSettings: ConsentSettings, debugToConsole =
 
 export function push(data: EventData, debugToConsole = false)
 {
-    window.dataLayer.push(data);
+    getDataLayer().push(data);
 
     if (debugToConsole) {
         console.log(`[GTM]:${JSON.stringify(data)}`);

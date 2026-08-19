@@ -63,12 +63,25 @@ public class GoogleTagManager : IGoogleTagManager
             throw new ArgumentException("GTM Id cannot be empty.", nameof(_gtmOptions.GtmId));
         }
 
+        if (string.IsNullOrEmpty(_gtmOptions.DataLayerName))
+        {
+            throw new ArgumentException("Data-layer name cannot be empty.", nameof(_gtmOptions.DataLayerName));
+        }
+
+        if (!IsValidDataLayerName(_gtmOptions.DataLayerName))
+        {
+            throw new ArgumentException(
+                $"Data-layer name '{_gtmOptions.DataLayerName}' is not a valid JavaScript identifier. It must start with a letter, '_' or '$', and may only contain letters, digits, '_' and '$'.",
+                nameof(_gtmOptions.DataLayerName));
+        }
+
         await _googleTagManagerInterop.InitializeAsync(new GoogleTagManagerInitializationOptions
         {
             Url = _gtmOptions.Url,
             GtmId = _gtmOptions.GtmId,
             Attributes = _gtmOptions.Attributes,
             QueryParameters = _gtmOptions.QueryParameters,
+            DataLayerName = _gtmOptions.DataLayerName,
             InitialDataLayer = _gtmOptions.InitialDataLayer,
             ConsentDefaults = _gtmOptions.ConsentDefaults,
             DebugToConsole = _gtmOptions.DebugToConsole
@@ -144,5 +157,32 @@ public class GoogleTagManager : IGoogleTagManager
 
         await InitializeAsync();
         await _googleTagManagerInterop.PushPageViewAsync(_gtmOptions.PageViewEventName, _gtmOptions.PageViewUrlVariableName, url, additionalData, _gtmOptions.DebugToConsole);
+    }
+
+    // char.IsAsciiLetterOrDigit is .NET 7+ and this library targets net6.0 upward, so the ASCII
+    // ranges are spelled out. Regex is avoided deliberately: the project is trimmable and
+    // System.Text.RegularExpressions is a heavy dependency for a check this small.
+    private static bool IsValidDataLayerName(string name)
+    {
+        for (var i = 0; i < name.Length; i++)
+        {
+            var character = name[i];
+            var isLetter = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z');
+            var isDigit = character >= '0' && character <= '9';
+
+            if (isLetter || character == '_' || character == '$')
+            {
+                continue;
+            }
+
+            if (isDigit && i > 0)
+            {
+                continue;
+            }
+
+            return false;
+        }
+
+        return true;
     }
 }

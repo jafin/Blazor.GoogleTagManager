@@ -87,6 +87,26 @@ then in your script you will see following
 <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-XXXXXXX&gtm_auth=example-auth-token&gtm_preview=env-3"></script>
 ```
 Use `Attributes` for HTML attributes on the `<script>` tag and `QueryParameters` for values that must be appended to the GTM request URL.
+### Rename the dataLayer
+Google Tag Manager lets you [rename](https://developers.google.com/tag-platform/tag-manager/web/datalayer#rename_the_data_layer) the data-layer object. This is useful when the page already owns a `dataLayer` global, for example another analytics vendor, a CMS, or a second container.
+```CSharp
+builder.Services.AddGoogleTagManager(options =>
+{
+      options.GtmId = "GTM-XXXXXXX";
+      options.DataLayerName = "customLayer";
+});
+```
+then in your script you will see following
+```HTML
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-XXXXXXX&l=customLayer"></script>
+```
+Every write targets the renamed object, including `PushAsync`/`PushEventAsync`, page-view tracking, `InitialDataLayer` and `ConsentDefaults`. The array is available as `window.customLayer`, and `window.dataLayer` is never created.
+
+**⚠️NB!** The Google Tag Manager container must be configured for the same name, otherwise it collects nothing.
+
+**⚠️NB!** The name must be a valid JavaScript identifier: letters, digits, `_` and `$`, not starting with a digit. Anything else throws an `ArgumentException` on the first push. Avoid names that collide with built-in `window` members such as `name`, `status`, `top` or `length` — those are rejected at runtime with a clear error rather than failing obscurely.
+
+**⚠️NB!** Anything that reads `window.dataLayer` directly will not see a renamed data-layer. That includes separate `gtag.js` snippets, consent platforms, Tag Assistant and browser extensions.
 ### Initial dataLayer
 Some Google Tag Manager settings are only read while the container boots, so they must already be in the `dataLayer` before `gtm.js` is requested. `InitialDataLayer` is pushed as a single object right before the script tag is appended, which is where GTM expects it.
 
@@ -106,13 +126,13 @@ which is equivalent to writing the following by hand before the container snippe
 window.dataLayer = window.dataLayer || [];
 window.dataLayer.push({ 'gtm.blocklist': ['lcl', 'cl'] });
 ```
-Values are serialized as regular JSON, so nested arrays and objects work as expected. Anything already present on `window.dataLayer` is preserved, so this composes with values you seed from `index.html` or `App.razor`.
+Values are serialized as regular JSON, so nested arrays and objects work as expected. Anything already present on the data-layer is preserved, so this composes with values you seed from `index.html` or `App.razor` — provided those seeds target the same array. If you also set `DataLayerName`, seed `window.<yourName>` rather than `window.dataLayer`.
 
 **⚠️NB!** Use `InitialDataLayer` only for values GTM reads at container start-up. Regular events belong in `PushAsync`/`PushEventAsync`.
 
 **⚠️NB!** `InitialDataLayer` and `ConsentDefaults` are typed as `Dictionary<string, object?>`, so their values are serialized by their runtime type through reflection. Stick to primitives, strings, arrays and dictionaries. A custom type placed in either of them can be serialized as `{}` in an application published with `PublishTrimmed`, and neither the trim analyzer nor the runtime reports it.
 
-**⚠️NB!** With `ImportJsAutomatically = false` both options are passed to your own global `initialize` as the sixth and seventh parameters. A bootstrap script written against an earlier version declares only five, so it silently ignores them. See the *Limitations / Not Supported Scenarios* section for the full signature.
+**⚠️NB!** With `ImportJsAutomatically = false` both options arrive as `options.initialDataLayer` and `options.consentDefaults` on the object passed to your own global `initialize`, so a bootstrap script written for 4.x ignores them until it is updated. See the *Limitations / Not Supported Scenarios* section for the full contract.
 ### Consent Defaults
 `ConsentDefaults` sets the [default consent state](https://developers.google.com/tag-platform/security/guides/consent) before the container loads. It is emitted as `gtag('consent', 'default', ...)`, ahead of `InitialDataLayer` and the `gtm.js` event:
 ```CSharp
@@ -183,24 +203,26 @@ There is [debug](https://support.google.com/tagmanager/answer/6107056?hl=en) / [
 
 ## 📌Limitations / Not Supported Scenarios
 There is no support for the [Content Security Policy](https://developers.google.com/tag-platform/tag-manager/web/csp) out of the box, as that would require additional JavaScript modification.
-There is also no support for [renaming](https://developers.google.com/tag-platform/tag-manager/web/datalayer#tag-manager) the dataLayer object for the Google Tag Manager.
 
 However, starting from version **3.0.0**, you can disable automatic script import by setting `ImportJsAutomatically = false` via `GoogleTagManagerOptions`:
 ```CSharp
 builder.Services.AddGoogleTagManager(options => { options.GtmId = "GTM-XXXXXXX"; options.ImportJsAutomatically = false; });
 ```
-And manually import your own script using a `<script>` tag in `index.html` or `App.razor`. This allows you to add a nonce for CSP, rename the dataLayer, and handle other bootstrap customizations that are outside the built-in URL and attribute options.
+And manually import your own script using a `<script>` tag in `index.html` or `App.razor`. This allows you to add a nonce for CSP and handle other bootstrap customizations that are outside the built-in URL and attribute options.
 
-In this mode the library calls global functions instead of the bundled module, so your script has to define all of them:
+In this mode the library calls global functions instead of the bundled module, so your script has to define all of them. `initialize` takes a single options object, the rest take positional arguments:
 ```JavaScript
-function initialize(url, gtmId, attributes, debugToConsole, queryParameters, initialDataLayer, consentDefaults) { }
-function updateConsent(consentSettings, debugToConsole) { }
-function push(data, debugToConsole) { }
-function pushEvent(eventName, eventData, debugToConsole) { }
-function pushPageViewEvent(pageViewEventName, pageViewUrlVariableName, url, additionalData, debugToConsole) { }
+window.initialize = function (options) {
+    // options.url, options.gtmId, options.attributes, options.debugToConsole,
+    // options.queryParameters, options.initialDataLayer, options.consentDefaults, options.dataLayerName
+};
+window.updateConsent = function (consentSettings, debugToConsole) { };
+window.push = function (data, debugToConsole) { };
+window.pushEvent = function (eventName, eventData, debugToConsole) { };
+window.pushPageViewEvent = function (eventName, urlVariableName, url, eventData, debugToConsole) { };
 ```
 
-**⚠️NB!** Parameters are passed positionally, so a function that declares fewer parameters than the library passes still runs, it just ignores the extra values. `initialDataLayer` and `consentDefaults` were added to `initialize` after the initial release, and `updateConsent` did not exist at all. If you wrote your bootstrap script against an earlier version, setting `InitialDataLayer` or `ConsentDefaults` has no effect until you widen your `initialize`, and `UpdateConsentAsync` fails until you add `updateConsent`. Neither the library nor the browser reports the mismatch in the `initialize` case.
+**⚠️Breaking change in 5.0.0.** `initialize` previously received positional arguments (`initialize(url, gtmId, attributes, debugToConsole, queryParameters)`). It now receives one options object. Hand-written implementations written for 4.x must be updated; there is no compile-time error, the call simply arrives with different arguments. `updateConsent` is new in 5.0.0 as well, so `UpdateConsentAsync` fails until your script defines it.
 
 The [bundled implementation](https://github.com/ScarletKuro/Blazor.GoogleTagManager/blob/main/src/Blazor.GoogleTagManager/assets/GoogleTagManager.ts) is a good starting point for your own.
 

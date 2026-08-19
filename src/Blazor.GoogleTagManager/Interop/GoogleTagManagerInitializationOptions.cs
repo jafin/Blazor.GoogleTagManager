@@ -28,6 +28,11 @@ public class GoogleTagManagerInitializationOptions
     public Dictionary<string, string> QueryParameters { get; set; } = new();
 
     /// <summary>
+    /// Gets or sets the name of the global data-layer array.
+    /// </summary>
+    public string DataLayerName { get; set; } = "dataLayer";
+
+    /// <summary>
     /// Gets or sets values pushed to the data-layer before the GTM container script is loaded.
     /// </summary>
     /// <remarks>

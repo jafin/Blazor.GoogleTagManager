@@ -1,20 +1,17 @@
-using System.Net.Sockets;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Playwright;
 using Xunit;
 
 namespace Blazor.GoogleTagManager.SmokeTests;
 
-public sealed class GoogleTagManagerSmokeTests : IAsyncLifetime
+[Collection("SmokeHost")]
+public sealed class GoogleTagManagerSmokeTests : SmokeHostTestBase
 {
-    private SmokeHostFactory? _factory;
-    private string? _baseUrl;
+    protected override string? DataLayerName => null;
 
     [Fact]
     public async Task AutomaticImportInitializesDataLayerAndPushesEvents()
     {
-        Assert.NotNull(_baseUrl);
+        Assert.NotNull(BaseUrl);
 
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
@@ -23,7 +20,7 @@ public sealed class GoogleTagManagerSmokeTests : IAsyncLifetime
         });
 
         var page = await browser.NewPageAsync();
-        await page.GotoAsync(_baseUrl, new PageGotoOptions
+        await page.GotoAsync(BaseUrl, new PageGotoOptions
         {
             WaitUntil = WaitUntilState.NetworkIdle
         });
@@ -37,7 +34,9 @@ public sealed class GoogleTagManagerSmokeTests : IAsyncLifetime
 
         Assert.Contains("gtm.js", events);
         Assert.Contains("pageview", events);
-        Assert.Equal($"{_baseUrl}/gtm.js?id=GTM-SMOKE", gtmScriptUrl);
+
+        // No l= parameter, because this host leaves the data-layer name at the default.
+        Assert.Equal($"{BaseUrl}/gtm.js?id=GTM-SMOKE", gtmScriptUrl);
 
         await page.WaitForFunctionAsync("() => Array.isArray(window.__smokeDataLayerAtLoad)");
 
@@ -65,74 +64,5 @@ public sealed class GoogleTagManagerSmokeTests : IAsyncLifetime
         // The consent update has to keep the array-like gtag() shape, a plain object is ignored by GTM.
         var consentUpdate = await page.EvaluateAsync<string[]>("() => Array.from(window.dataLayer.find(item => item[0] === 'consent' && item[1] === 'update')).map(value => JSON.stringify(value))");
         Assert.Equal(["\"consent\"", "\"update\"", "{\"ad_storage\":\"granted\"}"], consentUpdate);
-    }
-
-    public async Task InitializeAsync()
-    {
-        var port = GetFreeTcpPort();
-        _baseUrl = $"http://127.0.0.1:{port}";
-        _factory = new SmokeHostFactory(_baseUrl);
-        _factory.UseKestrel(port);
-        _factory.StartServer();
-
-        try
-        {
-            await WaitForHostAsync($"{_baseUrl}/ready");
-        }
-        catch
-        {
-            throw new InvalidOperationException($"Smoke host failed to start at {_baseUrl}.");
-        }
-    }
-
-    public Task DisposeAsync()
-    {
-        _factory?.Dispose();
-        return Task.CompletedTask;
-    }
-
-    private static async Task WaitForHostAsync(string baseUrl)
-    {
-        using var httpClient = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(2)
-        };
-
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            try
-            {
-                using var response = await httpClient.GetAsync(baseUrl);
-                if (response.IsSuccessStatusCode)
-                {
-                    return;
-                }
-            }
-            catch
-            {
-            }
-
-            await Task.Delay(250);
-        }
-
-        throw new TimeoutException($"Timed out waiting for smoke host at {baseUrl}.");
-    }
-
-    private static int GetFreeTcpPort()
-    {
-        using var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
-        listener.Start();
-        return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
-    private sealed class SmokeHostFactory(string gtmUrl) : WebApplicationFactory<Program>
-    {
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            builder.UseEnvironment("Development");
-            builder.UseSetting("GTM_URL", gtmUrl);
-        }
     }
 }

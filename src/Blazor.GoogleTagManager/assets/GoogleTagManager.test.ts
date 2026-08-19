@@ -37,6 +37,12 @@ beforeEach(() => {
     previousWindow = runtime.window;
     previousDocument = runtime.document;
     previousConsoleLog = console.log;
+
+    // The module holds the configured data-layer name in module state, so it is reset through
+    // the public API before every test to stop a renaming test leaking into later ones.
+    runtime.window = {};
+    setupDocument();
+    gtmModule.initialize({ url: "https://reset", gtmId: "GTM-RESET" });
 });
 
 afterEach(() => {
@@ -82,6 +88,11 @@ function createConsoleSpy(): string[]
     }) as typeof console.log;
 
     return logs;
+}
+
+function dataLayerOf(name: string): DataLayerEvent[] | undefined
+{
+    return runtime.window?.[name] as DataLayerEvent[] | undefined;
 }
 
 describe("buildScriptUrl", () => {
@@ -130,12 +141,12 @@ describe("initialize", () => {
             appendedScript = node;
         });
 
-        gtmModule.initialize(
-            "https://www.googletagmanager.com",
-            "GTM-XXXXXXX",
-            { "data-consent-category": "google" },
-            false,
-            { gtm_auth: "auth-token" });
+        gtmModule.initialize({
+            url: "https://www.googletagmanager.com",
+            gtmId: "GTM-XXXXXXX",
+            attributes: { "data-consent-category": "google" },
+            queryParameters: { gtm_auth: "auth-token" }
+        });
 
         expect(appendedScript?.src).toBe("https://www.googletagmanager.com/gtm.js?id=GTM-XXXXXXX&gtm_auth=auth-token");
         expect(appendedScript?.attributes).toEqual({ "data-consent-category": "google" });
@@ -171,7 +182,7 @@ describe("initialize", () => {
         runtime.window = {};
         setupDocument();
 
-        gtmModule.initialize("https://www.googletagmanager.com", "GTM-DEBUG", {}, true, {});
+        gtmModule.initialize({ url: "https://www.googletagmanager.com", gtmId: "GTM-DEBUG", debugToConsole: true });
 
         expect(logs).toEqual(["[GTM]: Configured with URL = https://www.googletagmanager.com, and GtmId = GTM-DEBUG"]);
     });
@@ -270,25 +281,27 @@ describe("initialize pre-container dataLayer", () => {
         expect(runtime.window?.dataLayer?.[2]?.event).toBe("gtm.js");
     });
 
-    test("accepts the pre-container values through the positional overload", () => {
+    test("accepts DataLayerName and the other options in PascalCase", () => {
         runtime.window = {};
         setupDocument();
 
-        gtmModule.initialize(
-            "https://www.googletagmanager.com",
-            "GTM-XXXXXXX",
-            {},
-            false,
-            {},
-            { "gtm.allowlist": ["google"] },
-            { analytics_storage: "granted" });
+        gtmModule.initialize({
+            Url: "https://www.googletagmanager.com",
+            GtmId: "GTM-XXXXXXX",
+            InitialDataLayer: { "gtm.allowlist": ["google"] },
+            ConsentDefaults: { analytics_storage: "granted" },
+            DataLayerName: "pascalLayer"
+        });
 
-        expect(Array.from(runtime.window?.dataLayer?.[0] as unknown as ArrayLike<unknown>)).toEqual([
+        const dataLayer = dataLayerOf("pascalLayer");
+
+        expect(Array.from(dataLayer?.[0] as unknown as ArrayLike<unknown>)).toEqual([
             "consent",
             "default",
             { analytics_storage: "granted" }
         ]);
-        expect(runtime.window?.dataLayer?.[1]).toEqual({ "gtm.allowlist": ["google"] });
+        expect(dataLayer?.[1]).toEqual({ "gtm.allowlist": ["google"] });
+        expect(runtime.window?.dataLayer).toBeUndefined();
     });
 
     test("keeps values that were already seeded on window.dataLayer", () => {
@@ -377,5 +390,180 @@ describe("updateConsent", () => {
         gtmModule.updateConsent({ ad_storage: "granted" }, true);
 
         expect(logs).toEqual(['[GTM]: Consent update = {"ad_storage":"granted"}']);
+    });
+});
+
+describe("renamed data layer", () => {
+    test("appends l= to the script URL when the data layer is renamed", () => {
+        const scriptUrl = gtmModule.buildScriptUrl("https://www.googletagmanager.com", "GTM-XXXXXXX", {}, "customLayer");
+
+        expect(scriptUrl).toBe("https://www.googletagmanager.com/gtm.js?id=GTM-XXXXXXX&l=customLayer");
+    });
+
+    test("places l= ahead of the additional query parameters", () => {
+        const scriptUrl = gtmModule.buildScriptUrl(
+            "https://www.googletagmanager.com",
+            "GTM-XXXXXXX",
+            { gtm_auth: "auth-token" },
+            "customLayer");
+
+        expect(scriptUrl).toBe("https://www.googletagmanager.com/gtm.js?id=GTM-XXXXXXX&l=customLayer&gtm_auth=auth-token");
+    });
+
+    test("omits l= when the name is explicitly the default", () => {
+        const scriptUrl = gtmModule.buildScriptUrl("https://www.googletagmanager.com", "GTM-XXXXXXX", {}, "dataLayer");
+
+        expect(scriptUrl).toBe("https://www.googletagmanager.com/gtm.js?id=GTM-XXXXXXX");
+    });
+
+    test("URL-encodes the data layer name", () => {
+        const scriptUrl = gtmModule.buildScriptUrl("https://www.googletagmanager.com", "GTM-XXXXXXX", {}, "bad name");
+
+        expect(scriptUrl).toBe("https://www.googletagmanager.com/gtm.js?id=GTM-XXXXXXX&l=bad%20name");
+    });
+
+    test("bootstraps the renamed array and leaves window.dataLayer untouched", () => {
+        let appendedScript: TestScriptElement | undefined;
+
+        runtime.window = {};
+        setupDocument((node) => {
+            appendedScript = node;
+        });
+
+        gtmModule.initialize({
+            url: "https://www.googletagmanager.com",
+            gtmId: "GTM-XXXXXXX",
+            dataLayerName: "customLayer"
+        });
+
+        const dataLayer = dataLayerOf("customLayer");
+
+        expect(dataLayer?.[0]?.event).toBe("gtm.js");
+        expect(dataLayer?.[1]).toEqual({ event: "pageview" });
+        expect(runtime.window?.dataLayer).toBeUndefined();
+        expect(appendedScript?.src).toBe("https://www.googletagmanager.com/gtm.js?id=GTM-XXXXXXX&l=customLayer");
+    });
+
+    test("routes consent defaults and initial values to the renamed array", () => {
+        runtime.window = {};
+        setupDocument();
+
+        gtmModule.initialize({
+            url: "https://www.googletagmanager.com",
+            gtmId: "GTM-XXXXXXX",
+            dataLayerName: "customLayer",
+            consentDefaults: { ad_storage: "denied" },
+            initialDataLayer: { "gtm.blocklist": ["cl", "lcl"] }
+        });
+
+        const dataLayer = dataLayerOf("customLayer");
+
+        expect(Object.prototype.toString.call(dataLayer?.[0])).toBe("[object Arguments]");
+        expect(dataLayer?.[1]).toEqual({ "gtm.blocklist": ["cl", "lcl"] });
+        expect(dataLayer?.[2]?.event).toBe("gtm.js");
+        expect(runtime.window?.dataLayer).toBeUndefined();
+    });
+
+    test("push targets the renamed array after initialize", () => {
+        runtime.window = {};
+        setupDocument();
+
+        gtmModule.initialize({
+            url: "https://www.googletagmanager.com",
+            gtmId: "GTM-XXXXXXX",
+            dataLayerName: "customLayer"
+        });
+
+        gtmModule.push({ event: "custom", value: 42 });
+        gtmModule.pushEvent("button_click", { category: "cta" });
+        gtmModule.pushPageViewEvent("virtualPageView", "pageUrl", "/counter", null);
+
+        const dataLayer = dataLayerOf("customLayer");
+
+        expect(dataLayer?.[2]).toEqual({ event: "custom", value: 42 });
+        expect(dataLayer?.[3]).toEqual({ category: "cta", event: "button_click" });
+        expect(dataLayer?.[4]).toEqual({ pageUrl: "/counter", event: "virtualPageView" });
+        expect(runtime.window?.dataLayer).toBeUndefined();
+    });
+
+    test("keeps values already seeded on the renamed array", () => {
+        runtime.window = { customLayer: [{ "gtm.blocklist": ["fsl"] }] };
+        setupDocument();
+
+        gtmModule.initialize({
+            url: "https://www.googletagmanager.com",
+            gtmId: "GTM-XXXXXXX",
+            dataLayerName: "customLayer"
+        });
+
+        const dataLayer = dataLayerOf("customLayer");
+
+        expect(dataLayer?.[0]).toEqual({ "gtm.blocklist": ["fsl"] });
+        expect(dataLayer?.[1]?.event).toBe("gtm.js");
+    });
+
+    test("falls back to the default name when an empty name is supplied", () => {
+        runtime.window = {};
+        setupDocument();
+
+        gtmModule.initialize({
+            url: "https://www.googletagmanager.com",
+            gtmId: "GTM-XXXXXXX",
+            dataLayerName: ""
+        });
+
+        expect(runtime.window?.dataLayer?.[0]?.event).toBe("gtm.js");
+    });
+
+    test("resets to the default name when a later initialize omits it", () => {
+        runtime.window = {};
+        setupDocument();
+
+        gtmModule.initialize({
+            url: "https://www.googletagmanager.com",
+            gtmId: "GTM-XXXXXXX",
+            dataLayerName: "customLayer"
+        });
+
+        runtime.window = {};
+        setupDocument();
+
+        gtmModule.initialize({
+            url: "https://www.googletagmanager.com",
+            gtmId: "GTM-XXXXXXX"
+        });
+
+        expect(runtime.window?.dataLayer?.[0]?.event).toBe("gtm.js");
+        expect(dataLayerOf("customLayer")).toBeUndefined();
+    });
+
+    test("throws when the configured name collides with a non-array window member", () => {
+        runtime.window = { status: "not-an-array" };
+        setupDocument();
+
+        expect(() => gtmModule.initialize({
+            url: "https://www.googletagmanager.com",
+            gtmId: "GTM-XXXXXXX",
+            dataLayerName: "status"
+        })).toThrow("[GTM]: window.status already exists and is not an array.");
+    });
+
+    test("logs the data layer name when debug is enabled", () => {
+        const logs = createConsoleSpy();
+
+        runtime.window = {};
+        setupDocument();
+
+        gtmModule.initialize({
+            url: "https://www.googletagmanager.com",
+            gtmId: "GTM-DEBUG",
+            debugToConsole: true,
+            dataLayerName: "customLayer"
+        });
+
+        expect(logs).toEqual([
+            "[GTM]: Data-layer name = customLayer",
+            "[GTM]: Configured with URL = https://www.googletagmanager.com, and GtmId = GTM-DEBUG"
+        ]);
     });
 });

@@ -41,7 +41,7 @@ internal class GoogleTagManagerInterop : IGoogleTagManagerInterop, IAsyncDisposa
         }
         else
         {
-            await _jsRuntime.InvokeVoidAsync("initialize", options.Url, options.GtmId, options.Attributes, options.DebugToConsole, options.QueryParameters, options.InitialDataLayer, options.ConsentDefaults);
+            await _jsRuntime.InvokeVoidAsync("initialize", options);
         }
     }
 
