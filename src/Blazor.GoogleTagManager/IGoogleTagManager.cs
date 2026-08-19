@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System.Collections.Generic;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components.Routing;
 
 namespace Blazor.GoogleTagManager;
@@ -35,6 +36,21 @@ public interface IGoogleTagManager
     /// </summary>
     /// <returns>A task that represents the asynchronous operation.</returns>
     Task InitializeAsync();
+
+    /// <summary>
+    /// Updates the <see href="https://developers.google.com/tag-platform/security/guides/consent">consent state</see>
+    /// after the visitor has made a choice, emitted as <c>gtag('consent', 'update', ...)</c>.
+    /// Use <see cref="GoogleTagManagerOptions.ConsentDefaults"/> for the state that applies before the choice is made.
+    /// </summary>
+    /// <param name="consentSettings">
+    /// The consent state to update, for example <c>{ ["ad_storage"] = "granted" }</c>.
+    /// Only the keys present are changed; the rest keep their current state.
+    /// </param>
+    /// <remarks>
+    /// Like the <c>Push</c> methods, this initializes GTM when needed and does nothing while tracking is disabled.
+    /// </remarks>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    Task UpdateConsentAsync(Dictionary<string, object?> consentSettings);
 
     /// <summary>
     /// Push generic data to GTM data-layer (using regular JSON-serialization).

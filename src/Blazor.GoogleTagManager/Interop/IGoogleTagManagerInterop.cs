@@ -16,6 +16,14 @@ public interface IGoogleTagManagerInterop
     Task InitializeAsync(GoogleTagManagerInitializationOptions options);
 
     /// <summary>
+    /// Emits <c>gtag('consent', 'update', ...)</c> to the GTM data layer.
+    /// </summary>
+    /// <param name="consentSettings">The consent state to update.</param>
+    /// <param name="debugToConsole">Indicates whether to output debug information to the console.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    Task UpdateConsentAsync(Dictionary<string, object?> consentSettings, bool debugToConsole);
+
+    /// <summary>
     /// Pushes generic data to the GTM data layer.
     /// </summary>
     /// <param name="data">The data to push.</param>

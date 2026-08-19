@@ -43,6 +43,15 @@ public class GoogleTagManagerOptions
     /// <see href="https://developers.google.com/tag-platform/tag-manager/web/restrict">gtm.blocklist / gtm.allowlist</see>.
     /// The default value is an empty dictionary.
     /// </summary>
+    /// <remarks>
+    /// Values are serialized by their runtime type through reflection. Use primitives, strings, arrays and
+    /// dictionaries only - a custom type placed here can be serialized as <c>{}</c> in a trimmed application,
+    /// because the trim analyzer cannot see the members being serialized.
+    /// <para>
+    /// With <see cref="ImportJsAutomatically"/> set to <c>false</c>, this is only honoured when your own global
+    /// <c>initialize</c> function declares the matching parameter. See <see cref="ImportJsAutomatically"/>.
+    /// </para>
+    /// </remarks>
     /// <example>
     /// <code>
     /// options.InitialDataLayer["gtm.blocklist"] = new[] { "lcl", "cl" };
@@ -54,7 +63,18 @@ public class GoogleTagManagerOptions
     /// Gets or sets the default <see href="https://developers.google.com/tag-platform/security/guides/consent">consent state</see>.
     /// It is emitted as <c>gtag('consent', 'default', ...)</c> before the Google Tag Manager container script is loaded.
     /// The default value is an empty dictionary, which leaves the consent state untouched.
+    /// <para/>
+    /// Use <see cref="IGoogleTagManager.UpdateConsentAsync"/> to change the state after the visitor makes a choice.
     /// </summary>
+    /// <remarks>
+    /// Values are serialized by their runtime type through reflection. Use primitives, strings, arrays and
+    /// dictionaries only - a custom type placed here can be serialized as <c>{}</c> in a trimmed application,
+    /// because the trim analyzer cannot see the members being serialized.
+    /// <para>
+    /// With <see cref="ImportJsAutomatically"/> set to <c>false</c>, this is only honoured when your own global
+    /// <c>initialize</c> function declares the matching parameter. See <see cref="ImportJsAutomatically"/>.
+    /// </para>
+    /// </remarks>
     /// <example>
     /// <code>
     /// options.ConsentDefaults["ad_storage"] = "denied";
@@ -89,5 +109,17 @@ public class GoogleTagManagerOptions
     /// </para>
     /// The default value is <c>true</c>.
     /// </summary>
+    /// <remarks>
+    /// When disabled, the library calls the global functions <c>initialize(url, gtmId, attributes, debugToConsole,
+    /// queryParameters, initialDataLayer, consentDefaults)</c>, <c>updateConsent(consentSettings, debugToConsole)</c>,
+    /// <c>push(data, debugToConsole)</c>, <c>pushEvent(eventName, eventData, debugToConsole)</c> and
+    /// <c>pushPageViewEvent(pageViewEventName, pageViewUrlVariableName, url, additionalData, debugToConsole)</c>,
+    /// so your own script has to define all of them.
+    /// <para>
+    /// Arguments are passed positionally. A function declaring fewer parameters than the library passes still runs and
+    /// silently ignores the extra values, which means a bootstrap script written against an earlier version drops
+    /// <see cref="InitialDataLayer"/> and <see cref="ConsentDefaults"/> without reporting anything.
+    /// </para>
+    /// </remarks>
     public bool ImportJsAutomatically { get; set; } = true;
 }

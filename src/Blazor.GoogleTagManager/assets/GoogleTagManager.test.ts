@@ -327,3 +327,55 @@ describe("initialize pre-container dataLayer", () => {
         ]);
     });
 });
+
+describe("updateConsent", () => {
+    test("emits an arguments-shaped consent update", () => {
+        runtime.window = { dataLayer: [] };
+
+        gtmModule.updateConsent({ ad_storage: "granted", analytics_storage: "granted" });
+
+        const consentPush = runtime.window?.dataLayer?.[0];
+
+        expect(Object.prototype.toString.call(consentPush)).toBe("[object Arguments]");
+        expect(Array.from(consentPush as unknown as ArrayLike<unknown>)).toEqual([
+            "consent",
+            "update",
+            { ad_storage: "granted", analytics_storage: "granted" }
+        ]);
+    });
+
+    test("creates the dataLayer when nothing has been pushed yet", () => {
+        runtime.window = {};
+
+        gtmModule.updateConsent({ ad_storage: "granted" });
+
+        expect(runtime.window?.dataLayer).toHaveLength(1);
+    });
+
+    test("keeps the entries that are already in the dataLayer", () => {
+        runtime.window = { dataLayer: [{ event: "gtm.js" }] };
+
+        gtmModule.updateConsent({ ad_storage: "granted" });
+
+        expect(runtime.window?.dataLayer?.[0]).toEqual({ event: "gtm.js" });
+        expect(Array.from(runtime.window?.dataLayer?.[1] as unknown as ArrayLike<unknown>)).toEqual([
+            "consent",
+            "update",
+            { ad_storage: "granted" }
+        ]);
+    });
+
+    test("writes debug output only when enabled", () => {
+        const logs = createConsoleSpy();
+
+        runtime.window = { dataLayer: [] };
+
+        gtmModule.updateConsent({ ad_storage: "denied" });
+
+        expect(logs).toEqual([]);
+
+        gtmModule.updateConsent({ ad_storage: "granted" }, true);
+
+        expect(logs).toEqual(['[GTM]: Consent update = {"ad_storage":"granted"}']);
+    });
+});

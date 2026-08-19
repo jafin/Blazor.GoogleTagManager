@@ -58,6 +58,13 @@ public sealed class GoogleTagManagerSmokeTests : IAsyncLifetime
 
         var updatedEvents = await page.EvaluateAsync<string[]>("() => window.dataLayer.map(item => item.event)");
         Assert.Contains("smoke_click", updatedEvents);
+
+        await page.ClickAsync("#update-consent");
+        await page.WaitForFunctionAsync("() => window.dataLayer.some(item => item[0] === 'consent' && item[1] === 'update')");
+
+        // The consent update has to keep the array-like gtag() shape, a plain object is ignored by GTM.
+        var consentUpdate = await page.EvaluateAsync<string[]>("() => Array.from(window.dataLayer.find(item => item[0] === 'consent' && item[1] === 'update')).map(value => JSON.stringify(value))");
+        Assert.Equal(["\"consent\"", "\"update\"", "{\"ad_storage\":\"granted\"}"], consentUpdate);
     }
 
     public async Task InitializeAsync()

@@ -46,6 +46,21 @@ internal class GoogleTagManagerInterop : IGoogleTagManagerInterop, IAsyncDisposa
     }
 
     /// <inheritdoc/>
+    public async Task UpdateConsentAsync(Dictionary<string, object?> consentSettings, bool debugToConsole)
+    {
+        if (_options.Value.ImportJsAutomatically)
+        {
+            var module = await Module;
+
+            await module.InvokeVoidAsync("updateConsent", consentSettings, debugToConsole);
+        }
+        else
+        {
+            await _jsRuntime.InvokeVoidAsync("updateConsent", consentSettings, debugToConsole);
+        }
+    }
+
+    /// <inheritdoc/>
     public async Task PushAsync(object data, bool debugToConsole)
     {
         if (_options.Value.ImportJsAutomatically)

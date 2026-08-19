@@ -30,11 +30,19 @@ public class GoogleTagManagerInitializationOptions
     /// <summary>
     /// Gets or sets values pushed to the data-layer before the GTM container script is loaded.
     /// </summary>
+    /// <remarks>
+    /// Values are serialized by their runtime type through reflection, so use primitives, strings,
+    /// arrays and dictionaries only to stay trim-safe.
+    /// </remarks>
     public Dictionary<string, object?> InitialDataLayer { get; set; } = new();
 
     /// <summary>
     /// Gets or sets the default consent state emitted before the GTM container script is loaded.
     /// </summary>
+    /// <remarks>
+    /// Values are serialized by their runtime type through reflection, so use primitives, strings,
+    /// arrays and dictionaries only to stay trim-safe.
+    /// </remarks>
     public Dictionary<string, object?> ConsentDefaults { get; set; } = new();
 
     /// <summary>

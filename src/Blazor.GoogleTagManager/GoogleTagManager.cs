@@ -78,6 +78,18 @@ public class GoogleTagManager : IGoogleTagManager
     }
 
     /// <inheritdoc/>
+    public async Task UpdateConsentAsync(Dictionary<string, object?> consentSettings)
+    {
+        if (!IsTackingEnabled)
+        {
+            return;
+        }
+
+        await InitializeAsync();
+        await _googleTagManagerInterop.UpdateConsentAsync(consentSettings, _gtmOptions.DebugToConsole);
+    }
+
+    /// <inheritdoc/>
     public async Task PushAsync(object data)
     {
         if (!IsTackingEnabled)

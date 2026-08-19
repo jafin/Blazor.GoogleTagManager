@@ -109,6 +109,10 @@ window.dataLayer.push({ 'gtm.blocklist': ['lcl', 'cl'] });
 Values are serialized as regular JSON, so nested arrays and objects work as expected. Anything already present on `window.dataLayer` is preserved, so this composes with values you seed from `index.html` or `App.razor`.
 
 **⚠️NB!** Use `InitialDataLayer` only for values GTM reads at container start-up. Regular events belong in `PushAsync`/`PushEventAsync`.
+
+**⚠️NB!** `InitialDataLayer` and `ConsentDefaults` are typed as `Dictionary<string, object?>`, so their values are serialized by their runtime type through reflection. Stick to primitives, strings, arrays and dictionaries. A custom type placed in either of them can be serialized as `{}` in an application published with `PublishTrimmed`, and neither the trim analyzer nor the runtime reports it.
+
+**⚠️NB!** With `ImportJsAutomatically = false` both options are passed to your own global `initialize` as the sixth and seventh parameters. A bootstrap script written against an earlier version declares only five, so it silently ignores them. See the *Limitations / Not Supported Scenarios* section for the full signature.
 ### Consent Defaults
 `ConsentDefaults` sets the [default consent state](https://developers.google.com/tag-platform/security/guides/consent) before the container loads. It is emitted as `gtag('consent', 'default', ...)`, ahead of `InitialDataLayer` and the `gtm.js` event:
 ```CSharp
@@ -123,9 +127,31 @@ builder.Services.AddGoogleTagManager(options =>
       };
 });
 ```
-Consent updates after the user makes a choice are not part of this option — push those yourself once the container is running.
 
-**⚠️NB!** Only one `gtag('consent', 'default', ...)` call is emitted. Region-specific defaults, which need several calls, still require your own bootstrap script via `ImportJsAutomatically = false`.
+**⚠️NB!** Only one `gtag('consent', 'default', ...)` call is emitted. Region-specific defaults, which need several calls, still require your own bootstrap script via `ImportJsAutomatically = false`. In that mode this option is only honoured if your global `initialize` declares the `consentDefaults` parameter, otherwise it is silently ignored.
+### Consent Updates
+`ConsentDefaults` only covers the state *before* the visitor answers your cookie banner. Once they make a choice, call `UpdateConsentAsync`, which emits `gtag('consent', 'update', ...)`:
+```CSharp
+@inject IGoogleTagManager GoogleTagManager
+
+@code {
+      private async Task AcceptAllAsync()
+      {
+            await GoogleTagManager.UpdateConsentAsync(new Dictionary<string, object?>
+            {
+                  { "ad_storage", "granted" },
+                  { "analytics_storage", "granted" }
+            });
+      }
+}
+```
+Only the keys you pass are changed, anything you omit keeps its current state.
+
+`PushAsync` cannot be used for this. GTM's consent API only reads the array-like `arguments` entry that `gtag()` pushes, while `PushAsync` serializes a plain object which the container ignores.
+
+Like the `Push` methods, `UpdateConsentAsync` initializes GTM when it has not been initialized yet, and does nothing while tracking is disabled via `DisableTracking()`.
+
+**⚠️NB!** With `ImportJsAutomatically = false` the library calls a global `updateConsent(consentSettings, debugToConsole)` function, the same way it calls your global `initialize` and `push`. Your own bootstrap script has to define it, otherwise the call fails.
 ### Debug to console
 You can enable debugging to the browser console. This helps to see whatever the library is initialized properly.
 
@@ -164,4 +190,17 @@ However, starting from version **3.0.0**, you can disable automatic script impor
 builder.Services.AddGoogleTagManager(options => { options.GtmId = "GTM-XXXXXXX"; options.ImportJsAutomatically = false; });
 ```
 And manually import your own script using a `<script>` tag in `index.html` or `App.razor`. This allows you to add a nonce for CSP, rename the dataLayer, and handle other bootstrap customizations that are outside the built-in URL and attribute options.
+
+In this mode the library calls global functions instead of the bundled module, so your script has to define all of them:
+```JavaScript
+function initialize(url, gtmId, attributes, debugToConsole, queryParameters, initialDataLayer, consentDefaults) { }
+function updateConsent(consentSettings, debugToConsole) { }
+function push(data, debugToConsole) { }
+function pushEvent(eventName, eventData, debugToConsole) { }
+function pushPageViewEvent(pageViewEventName, pageViewUrlVariableName, url, additionalData, debugToConsole) { }
+```
+
+**⚠️NB!** Parameters are passed positionally, so a function that declares fewer parameters than the library passes still runs, it just ignores the extra values. `initialDataLayer` and `consentDefaults` were added to `initialize` after the initial release, and `updateConsent` did not exist at all. If you wrote your bootstrap script against an earlier version, setting `InitialDataLayer` or `ConsentDefaults` has no effect until you widen your `initialize`, and `UpdateConsentAsync` fails until you add `updateConsent`. Neither the library nor the browser reports the mismatch in the `initialize` case.
+
+The [bundled implementation](https://github.com/ScarletKuro/Blazor.GoogleTagManager/blob/main/src/Blazor.GoogleTagManager/assets/GoogleTagManager.ts) is a good starting point for your own.
 

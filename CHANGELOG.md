@@ -8,7 +8,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 - `InitialDataLayer` property to `GoogleTagManagerOptions`, pushed to the data-layer before the GTM container script is loaded. This covers container settings that GTM only reads at start-up, such as `gtm.blocklist` and `gtm.allowlist`.
 - `ConsentDefaults` property to `GoogleTagManagerOptions`, emitted as `gtag('consent', 'default', ...)` before the GTM container script is loaded.
-- `initialDataLayer` and `consentDefaults` parameters to the JavaScript `initialize` function. They are appended after `queryParameters`, so existing manual `initialize` implementations keep working.
+- `UpdateConsentAsync` to `IGoogleTagManager` and `IGoogleTagManagerInterop`, emitted as `gtag('consent', 'update', ...)` for consent changes made after the container is running. `PushAsync` cannot be used for this, because the consent API only reads the array-like `arguments` entry that `gtag()` pushes. Adding the members is a breaking change for anyone implementing these interfaces themselves.
+- `updateConsent` function to the JavaScript module. Setups using `ImportJsAutomatically = false` have to provide their own global `updateConsent(consentSettings, debugToConsole)` before calling `UpdateConsentAsync`.
+- `initialDataLayer` and `consentDefaults` parameters to the JavaScript `initialize` function. They are appended after `queryParameters`, so existing manual `initialize` implementations keep running. They do not receive the new values though, because arguments are passed positionally and a five-parameter function ignores the extra two, which makes `InitialDataLayer` and `ConsentDefaults` silently do nothing until the implementation is widened. The README now documents the full set of globals `ImportJsAutomatically = false` expects.
+
+### Changed
+- The data-layer can now contain array-like `arguments` entries, pushed by the consent calls. They have no `event` property, so consumer code that reads `item.event` for every data-layer entry without a null check, for example `dataLayer.filter(item => item.event.startsWith('gtm'))`, has to be adjusted. This shape mirrors Google's own `gtag()` shim and is the only one the consent API accepts.
 
 
 ## [4.0.0] - 2026-08-11

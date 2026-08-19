@@ -4,10 +4,19 @@
 <h1>Smoke Test</h1>
 <p id="status">ready</p>
 <button id="push-event" @onclick="PushEventAsync">Push Event</button>
+<button id="update-consent" @onclick="UpdateConsentAsync">Update Consent</button>
 
 @code {
     private async Task PushEventAsync()
     {
         await GoogleTagManager.PushAsync(new { @event = "smoke_click" });
+    }
+
+    private async Task UpdateConsentAsync()
+    {
+        await GoogleTagManager.UpdateConsentAsync(new Dictionary<string, object?>
+        {
+            { "ad_storage", "granted" }
+        });
     }
 }

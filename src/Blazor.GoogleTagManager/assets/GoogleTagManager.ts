@@ -172,6 +172,19 @@ export function initialize(
     }
 }
 
+export function updateConsent(consentSettings: ConsentSettings, debugToConsole = false)
+{
+    window.dataLayer = window.dataLayer || [];
+
+    // Uses the same array-like `arguments` shape as the consent defaults. A plain object pushed
+    // through push()/pushEvent() is silently ignored by the consent API.
+    gtag("consent", "update", { ...consentSettings });
+
+    if (debugToConsole) {
+        console.log(`[GTM]: Consent update = ${JSON.stringify(consentSettings)}`);
+    }
+}
+
 export function push(data: EventData, debugToConsole = false)
 {
     window.dataLayer.push(data);
